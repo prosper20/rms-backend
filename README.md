@@ -1,117 +1,78 @@
-# 🚀 AATC-RMS — AN INCIDENT AND REPORT MANAGEMENT SYSTEM
+# AATC-RMS: Reporting and Incident Management System (Backend API)
 
-This is the **backend API** for the AATC-RMS system — a real-time, role-based file sharing system built for supervisor-vendor incident report submission and management at AATC Abuja.
+**REST API behind AATC-RMS, a role-based portal where facility vendors at the Afreximbank African Trade Centre (AATC), Abuja submit incident and operations reports for supervisors to review.**
 
-> It supports user authentication, role management, vendor creation and report management.
-
----
-
-## 🛠️ Built With
-
-Backend stack:
-
-- ![TypeScript](https://img.shields.io/badge/TypeScript-007ACC?style=for-the-badge&logo=typescript&logoColor=white)
-- ![Node.js](https://img.shields.io/badge/node.js-6DA55F?style=for-the-badge&logo=node.js&logoColor=white)
-- ![Express.js](https://img.shields.io/badge/Express.js-000000?style=for-the-badge&logo=express&logoColor=white)
-- ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-316192?style=for-the-badge&logo=postgresql&logoColor=white)
+🖥️ **Frontend:** [prosper20/rms](https://github.com/prosper20/rms) (screenshots, [live app](https://rms-drab.vercel.app))
 
 ---
 
-## ✨ Key Features
+## Features
 
-- 🔐 User authentication with refresh tokens
-- 🎓 Role-based accounts: **Vendor** or **Supervisor**
-- 📧 OTP email verification
-- 🧱 PostgreSQL (Neon) for database
+- 🔐 **Auth**: bcrypt-hashed passwords, short-lived JWT access tokens and **refresh tokens in HTTP-only cookies** (rotation, persistent login, logout), plus self-service and admin password reset
+- 👥 **Role-based access**: `ADMIN`, `SUPER_USER` (supervisor) and `VENDOR`; users can be disabled without being deleted
+- 🏢 **Vendors**: CRUD, soft and hard delete, and assigning users to vendors
+- 📁 **Reports and files**: **presigned S3 upload URLs** (the client uploads directly to S3), file metadata in Postgres, per-vendor listing with search and pagination, and delete
+- 📊 **Analytics endpoints**: daily and weekly report counts and file-type breakdown for the dashboard
+- 🛡️ CORS allow-list and credential middleware
 
----
+## Tech stack
 
-## ⚙️ How To Run the Backend Locally
+Node.js · TypeScript · Express · Prisma · PostgreSQL (Neon) · AWS S3 (aws-sdk) · JSON Web Tokens · bcrypt
 
-### 1. Clone the repository
+## Architecture
 
-```bash
-git clone https://github.com/pentagontechteam/rms-backend.git
-cd rms-backend
+```mermaid
+flowchart LR
+  FE[RMS Frontend] -- REST + JWT --> R[Express routers<br/>auth · users · vendors · files · uploads]
+  R --> MW[verifyJWT · CORS · credentials]
+  R --> C[Controllers] --> P[Prisma] --> DB[(PostgreSQL)]
+  C -- presigned URLs --> S3[(AWS S3)]
+  FE -- direct upload --> S3
 ```
 
-### 2. Install dependencies
+### Data model
+
+`User` (role, vendor, refresh token, active flag) → belongs to `Vendor` → has many `File` (name, type, size, S3 url/path, sharedBy, sharedAt).
+
+## API overview
+
+| Area | Endpoints |
+| --- | --- |
+| Auth | `POST /auth/user` · `POST /auth/login` · `GET /auth/refresh` · `GET /auth/login/persist` · `POST /auth/logout` · `POST /auth/reset` · `POST /auth/admin/reset-password` |
+| Users | `GET /users` · `PUT /users/:userId` · `PATCH /users/:userId/disable` |
+| Vendors | `POST/GET /vendors` · `GET /vendors/:vendorId` · `GET /vendors/name/:name` · `PUT /vendors/:vendorId` · `DELETE /vendors/:vendorId` (soft) · `DELETE /vendors/hard/:vendorId` · `POST /vendors/add-user` |
+| Files | `POST/GET /files` · `GET/DELETE /files/:fileId` |
+| Uploads | `POST /uploads/get-url` · `POST /uploads/delete` |
+| Reports | `GET /reports/daily` · `GET /reports/weekly` · `GET /reports/file-type-graph` |
+
+## Run locally
 
 ```bash
+git clone https://github.com/prosper20/rms-backend.git
+cd rms-backend
 npm install
 ```
 
-### 3. Create a `.env` file
-
-In the root directory, create a `.env` file with the following variables (values required but not provided here):
+Create `.env`:
 
 ```env
-# Port
 PORT=4000
-
-# PostgreSQL / Prisma
-DATABASE_URL=
-POSTGRES_USER=
-POSTGRES_DB=
-POSTGRES_PASSWORD=
-
-# AWS
+DATABASE_URL=postgresql://user:pass@localhost:5432/rms
 AWS_ACCESS_KEY_ID=
 AWS_SECRET_ACCESS_KEY=
 AWS_BUCKET_NAME=
 AWS_REGION=
-
-# JWT Tokens
 ACCESS_TOKEN_SECRET=
 REFRESH_TOKEN_SECRET=
-
 ```
-
-> These values are required for the server to run correctly. Contact the maintainer if you need access to a `.env` example.
-
----
-
-### 4. Apply Prisma schema
 
 ```bash
-npx prisma generate
-npx prisma migrate dev --name init
+npm run dev     # pushes the Prisma schema, then starts nodemon on :4000
+npm run build && npm start
 ```
 
-### 5. Start the development server
+Use `npx prisma studio` to inspect the database.
 
-```bash
-npm run dev
-```
+## My role
 
-> Server runs at:  
-> ⚙️ `http://localhost:4000`
-
----
-
-## 🧩 Project Structure
-
-```bash
-spaces-backend/
-├── src/
-│   ├── controllers/      # Request handlers
-│   ├── routes/           # API endpoints
-│   ├── middleware/       # Auth and validation middleware
-│   ├── services/         # Business logic
-│   ├── utils/            # Helper functions
-│   └── prisma/           # Prisma schema and client
-├── .env                  # Environment variables (not committed)
-├── prisma/schema.prisma  # Database schema
-└── README.md
-```
-
----
-
-## 🧪 Troubleshooting
-
-- Ensure your PostgreSQL and Redis services are reachable.
-- Double-check `.env` values and format (no spaces around `=`).
-- Use `npx prisma studio` to inspect and debug your DB locally.
-- Restart your dev server after any `.env` changes.
-
----
+I designed and built this API and the [frontend](https://github.com/prosper20/rms) (about 17 of 19 commits) for AATC.
